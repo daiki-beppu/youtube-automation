@@ -12,6 +12,7 @@ from youtube_automation.domains.skills.inventory import SkillInventory
 
 _SKILL_INVENTORY = SkillInventory(REPO_ROOT)
 BATCH_REFERENCE = REPO_ROOT / ".claude" / "skills" / "wf-new" / "references" / "batch.md"
+PRESELECTED_ENTRY_REFERENCE = REPO_ROOT / ".claude" / "skills" / "wf-new" / "references" / "preselected-batch-entry.md"
 BATCH_LEDGER = REPO_ROOT / ".claude" / "skills" / "wf-new" / "references" / "batch-ledger.py"
 
 
@@ -21,6 +22,10 @@ def _read_skill(name: str) -> str:
     if name == "wf-new":
         paths.append(_SKILL_INVENTORY.resolve_reference(name, "references/phase2.md"))
     return "\n".join(path.read_text(encoding="utf-8") for path in paths)
+
+
+def _read_preselected_entry_reference() -> str:
+    return PRESELECTED_ENTRY_REFERENCE.read_text(encoding="utf-8")
 
 
 def _read_batch_reference() -> str:
@@ -416,9 +421,12 @@ def test_batch_ledger_does_not_reconcile_incomplete_or_mismatched_actual_state()
 
 
 def test_wf_new_preselected_batch_entry_validates_before_state_mutation() -> None:
-    text = _read_skill("wf-new")
+    skill = (_SKILL_INVENTORY.skill_directory("wf-new") / "SKILL.md").read_text(encoding="utf-8")
+    text = _read_preselected_entry_reference()
 
-    assert "### Preselected batch plan entry（opt-in）" in text
+    assert "references/preselected-batch-entry.md" in skill
+    assert "validate-batch-manifest.py" not in skill
+    assert "# Preselected batch plan entry（opt-in）" in text
     assert "`/wf-new --batch-id <batch-id> --plan-id <plan-id>`" in text
     assert "manifest validation より前にも後にも" in text
     assert "`yt-init-collection` を実行しない" in text
@@ -433,7 +441,7 @@ def test_wf_new_preselected_batch_entry_validates_before_state_mutation() -> Non
 
 
 def test_wf_new_normal_entry_does_not_infer_preselected_mode() -> None:
-    text = _read_skill("wf-new")
+    text = _read_preselected_entry_reference()
 
     assert "両引数がない場合は従来の通常入口" in text
     assert "片方だけなら停止" in text

@@ -7,23 +7,12 @@ import re
 from tests.helpers.paths import REPO_ROOT
 
 WF_NEW_SKILL = REPO_ROOT / ".claude" / "skills" / "wf-new" / "SKILL.md"
-WF_NEW_PHASE2 = REPO_ROOT / ".claude" / "skills" / "wf-new" / "references" / "phase2.md"
+WF_NEW_TIMING = REPO_ROOT / ".claude" / "skills" / "wf-new" / "references" / "canonical-timing.md"
 WF_AUTO_SKILL = REPO_ROOT / ".claude" / "skills" / "wf-new" / "references" / "auto.md"
 
 
-def _wf_new_text() -> str:
-    return "\n".join(path.read_text(encoding="utf-8") for path in (WF_NEW_SKILL, WF_NEW_PHASE2))
-
-
-def _section(text: str, heading: str) -> str:
-    match = re.search(
-        rf"^{re.escape(heading)}\n(?P<body>.*?)(?=^##+\s|\Z)",
-        text,
-        flags=re.DOTALL | re.MULTILINE,
-    )
-    if not match:
-        raise AssertionError(f"`{heading}` セクションが見つかりません")
-    return match.group("body")
+def _wf_new_timing_text() -> str:
+    return WF_NEW_TIMING.read_text(encoding="utf-8")
 
 
 def _state_script_assignment(text: str) -> str:
@@ -34,7 +23,11 @@ def _state_script_assignment(text: str) -> str:
 
 
 def test_direct_entry_uses_the_canonical_resolver_before_starting_work() -> None:
-    direct = _section(_wf_new_text(), "### 直接実行の canonical timing 契約")
+    skill = WF_NEW_SKILL.read_text(encoding="utf-8")
+    assert "references/canonical-timing.md" in skill
+    assert "STATE_SCRIPT=" not in skill
+
+    direct = _wf_new_timing_text()
     canonical = WF_AUTO_SKILL.read_text(encoding="utf-8")
 
     assert _state_script_assignment(direct) == _state_script_assignment(canonical)
@@ -54,7 +47,7 @@ def test_direct_entry_uses_the_canonical_resolver_before_starting_work() -> None
 
 
 def test_direct_entry_closes_bootstrap_and_fixed_collection_attempts() -> None:
-    direct = _section(_wf_new_text(), "### 直接実行の canonical timing 契約")
+    direct = _wf_new_timing_text()
 
     bootstrap = next(line for line in direct.splitlines() if "record-bootstrap" in line)
     assert "--status blocked|failed" in bootstrap
@@ -74,7 +67,7 @@ def test_direct_entry_closes_bootstrap_and_fixed_collection_attempts() -> None:
 
 
 def test_direct_entry_releases_only_its_own_lease_on_every_exit() -> None:
-    direct = _section(_wf_new_text(), "### 直接実行の canonical timing 契約")
+    direct = _wf_new_timing_text()
 
     assert "`finally` 相当" in direct
     assert "release --channel-dir . --token <token>" in direct
@@ -82,7 +75,7 @@ def test_direct_entry_releases_only_its_own_lease_on_every_exit() -> None:
 
 
 def test_wf_auto_delegation_reuses_one_lease_and_attempt() -> None:
-    direct = _section(_wf_new_text(), "### 直接実行の canonical timing 契約")
+    direct = _wf_new_timing_text()
 
     assert "実行文脈を再利用" in direct
     assert "nested `acquire`" in direct

@@ -96,6 +96,8 @@ def _read_wf_new() -> str:
         _read(path)
         for path in (
             ".claude/skills/wf-new/SKILL.md",
+            ".claude/skills/wf-new/references/phase0-postmortem.md",
+            ".claude/skills/wf-new/references/phase1-planning.md",
             ".claude/skills/wf-new/references/phase2.md",
         )
     )

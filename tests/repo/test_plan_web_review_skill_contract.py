@@ -11,8 +11,10 @@ SCHEMA = REPO_ROOT / ".claude/skills/wf-new/references/collection-plan.schema.js
 def test_direct_and_wf_paths_share_plan_selection_owner_and_explicit_fallbacks() -> None:
     reference = REFERENCE.read_text(encoding="utf-8")
     skill = (REPO_ROOT / ".claude/skills/wf-new/SKILL.md").read_text(encoding="utf-8")
+    phase1 = (REPO_ROOT / ".claude/skills/wf-new/references/phase1-planning.md").read_text(encoding="utf-8")
 
-    for text in (reference, skill):
+    assert "references/phase1-planning.md" in skill
+    for text in (reference, phase1):
         assert "yt-collection-plan-select" in text
     for contract in (
         "--transport terminal",
@@ -23,7 +25,7 @@ def test_direct_and_wf_paths_share_plan_selection_owner_and_explicit_fallbacks()
         "state を更新せず",
     ):
         assert contract in reference
-    assert "通常入口・統合modeとも" in skill
+    assert "通常入口・統合modeとも" in phase1
 
 
 def test_plan_schema_uses_candidate_cards_with_required_comparison_fields_and_preview() -> None:

@@ -6,13 +6,24 @@ import re
 
 from tests.helpers.paths import REPO_ROOT
 
-SKILL = REPO_ROOT / ".claude" / "skills" / "wf-new" / "SKILL.md"
+SKILL_DIR = REPO_ROOT / ".claude" / "skills" / "wf-new"
+SKILL = SKILL_DIR / "SKILL.md"
+PHASE0_REFERENCE = SKILL_DIR / "references" / "phase0-postmortem.md"
+PHASE1_REFERENCE = SKILL_DIR / "references" / "phase1-planning.md"
 CHEATSHEET = REPO_ROOT / "docs" / "workflow-cheatsheet.md"
 FLOP_MODE = REPO_ROOT / ".claude" / "skills" / "analytics" / "references" / "flop.md"
 
 
 def _text() -> str:
     return SKILL.read_text(encoding="utf-8")
+
+
+def _phase0_text() -> str:
+    return PHASE0_REFERENCE.read_text(encoding="utf-8")
+
+
+def _phase1_text() -> str:
+    return PHASE1_REFERENCE.read_text(encoding="utf-8")
 
 
 def _section(text: str, heading: str) -> str:
@@ -30,15 +41,19 @@ def test_phase_zero_runs_after_hard_gates_and_before_pilot_and_planning() -> Non
 
     positions = [
         text.index("## Hard Gates"),
-        text.index("## Phase 0: 直近サイクルの振り返り"),
-        text.index("## 任意: パイロット検証確認"),
+        text.index("### Phase 0: 直近サイクルの振り返り"),
+        text.index("references/phase0-postmortem.md"),
+        text.index("### 任意: パイロット検証確認"),
+        text.index("references/pilot-check.md"),
         text.index("### Phase 1: 企画"),
+        text.index("references/phase1-planning.md"),
     ]
     assert positions == sorted(positions)
+    assert "uv run yt-postmortem-pending --json" not in text
 
 
 def test_phase_zero_lists_all_candidates_and_reports_non_blocking_reasons() -> None:
-    phase_zero = _section(_text(), "## Phase 0: 直近サイクルの振り返り")
+    phase_zero = _phase0_text()
 
     assert "uv run yt-postmortem-pending --json" in phase_zero
     assert "出力順" in phase_zero
@@ -56,14 +71,14 @@ def test_phase_zero_lists_all_candidates_and_reports_non_blocking_reasons() -> N
 
 
 def test_phase_zero_requires_execution_approval_or_records_unattended_block() -> None:
-    phase_zero = _section(_text(), "## Phase 0: 直近サイクルの振り返り")
+    phase_zero = _phase0_text()
 
     assert "対象 collection 名" in phase_zero
     assert "pending 件数" in phase_zero
 
 
 def test_phase_zero_offers_two_choices_and_uses_agent_inference() -> None:
-    phase_zero = _section(_text(), "## Phase 0: 直近サイクルの振り返り")
+    phase_zero = _phase0_text()
 
     assert "実行する" in phase_zero
     assert "今回はスキップ" in phase_zero
@@ -81,7 +96,7 @@ def test_phase_zero_offers_two_choices_and_uses_agent_inference() -> None:
 
 
 def test_phase_zero_delegates_serially_and_fails_closed_on_each_artifact() -> None:
-    phase_zero = _section(_text(), "## Phase 0: 直近サイクルの振り返り")
+    phase_zero = _phase0_text()
 
     assert "`/analytics --flop <collection>`" in phase_zero
     assert "Agent ツール" in phase_zero
@@ -100,7 +115,7 @@ def test_phase_zero_delegates_serially_and_fails_closed_on_each_artifact() -> No
 
 
 def test_phase_zero_validates_insights_only_after_every_postmortem() -> None:
-    phase_zero = _section(_text(), "## Phase 0: 直近サイクルの振り返り")
+    phase_zero = _phase0_text()
 
     validator = "uv run python3 .claude/skills/analytics/references/validate_insights.py data/insights.jsonl"
     assert validator in phase_zero
@@ -111,7 +126,7 @@ def test_phase_zero_validates_insights_only_after_every_postmortem() -> None:
 
 
 def test_phase_one_b_consumes_phase_zero_output_without_becoming_a_gate() -> None:
-    phase_one = _section(_text(), "## Instructions")
+    phase_one = _phase1_text()
 
     assert "1-b. **蓄積 insights の収集（open エントリ、gate ではない）**" in phase_one
     assert "Phase 0" in phase_one

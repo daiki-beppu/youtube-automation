@@ -66,3 +66,30 @@ def test_auto_mode_reuses_the_normal_entry_for_wf_new_action() -> None:
     assert "同一 SKILL.md の通常入口" in auto
     for gate in ("企画選択", "thumbnail 承認", "preselected manifest", "channel constraint verification"):
         assert gate in auto
+
+
+def test_wf_new_skill_stays_under_250_lines_and_dispatches_extracted_references_in_order() -> None:
+    skill = SKILL_MD.read_text(encoding="utf-8")
+
+    assert len(skill.splitlines()) < 250
+
+    extracted = (
+        ("references/canonical-timing.md", "STATE_SCRIPT="),
+        ("references/preselected-batch-entry.md", "validate-batch-manifest.py"),
+        ("references/phase0-postmortem.md", "uv run yt-postmortem-pending --json"),
+        ("references/pilot-check.md", "Pilot Direction Check"),
+        ("references/phase1-planning.md", "1-b. **蓄積 insights の収集"),
+    )
+    instructions = _section(skill, "## Instructions")
+    positions = []
+    for relative_path, moved_detail in extracted:
+        reference_path = SKILL_DIR / relative_path
+        assert reference_path.is_file()
+        reference_text = reference_path.read_text(encoding="utf-8")
+        assert moved_detail in reference_text
+        assert moved_detail not in skill
+        assert "- `書き込む`:" not in reference_text
+        assert "- `読み込む`:" not in reference_text
+        positions.append(instructions.index(f"({relative_path})"))
+
+    assert positions == sorted(positions)

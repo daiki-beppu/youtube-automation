@@ -1,0 +1,1 @@
+- `.claude/skills/wf-new/SKILL.md` のフェーズ別・オプション手順（preselected batch entry・Phase 0 postmortem・パイロット検証確認・直接実行の canonical timing 契約・Phase 1 企画）を `references/` へ段階的開示し、本体を 250 行未満に整理した（#5313）。

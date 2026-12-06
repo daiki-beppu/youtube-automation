@@ -24,7 +24,7 @@ def _between(markdown: str, start: str, end: str) -> str:
 
 def test_phase_2c_is_the_only_parallel_subagent_exception() -> None:
     skill = _skill_text()
-    hard_gates = _between(skill, "## Hard Gates", "### Preselected batch plan entry")
+    hard_gates = _between(skill, "## Hard Gates", "## When to Use")
     call_rules = _between(skill, "### 呼び出しルール", "### 実行シーケンス")
 
     for section in (hard_gates, call_rules):
