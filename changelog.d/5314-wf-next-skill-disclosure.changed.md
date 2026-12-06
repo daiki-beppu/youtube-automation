@@ -1,0 +1,1 @@
+- `.claude/skills/wf-next/SKILL.md` の直接実行 canonical timing 契約およびフェーズ別詳細手順（`prepared`・`mastered`・`publishing` / `complete`）を `references/` へ段階的開示し、本体を 250 行未満に整理した（#5314）。

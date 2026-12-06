@@ -36,7 +36,7 @@ def test_review_documents_require_link_and_summary_in_parent_report() -> None:
         ".claude/skills/music/references/music-prompt-documents.md",
         ".claude/skills/video/references/master-video-review.md",
         ".claude/skills/wf-new/references/collection-plan-documents.md",
-        ".claude/skills/wf-next/SKILL.md",
+        ".claude/skills/wf-next/references/phase-mastered.md",
     ):
         text = (REPO_ROOT / relative).read_text(encoding="utf-8")
         assert "HTML生成直後" in text
@@ -47,7 +47,9 @@ def test_review_documents_require_link_and_summary_in_parent_report() -> None:
 
 
 def test_wf_next_description_review_uses_defined_upload_approval_flag() -> None:
-    text = (REPO_ROOT / ".claude/skills/wf-next/SKILL.md").read_text(encoding="utf-8")
+    skill = (REPO_ROOT / ".claude/skills/wf-next/SKILL.md").read_text(encoding="utf-8")
+    assert "references/phase-mastered.md" in skill
+    text = (REPO_ROOT / ".claude/skills/wf-next/references/phase-mastered.md").read_text(encoding="utf-8")
 
     assert "手動確認を要求する設定" not in text
     assert "skip_upload_approval = false" in text

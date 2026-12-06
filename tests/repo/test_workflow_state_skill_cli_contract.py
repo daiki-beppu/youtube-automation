@@ -13,10 +13,24 @@ def _text(skill: str) -> str:
     return SKILLS[skill].read_text(encoding="utf-8")
 
 
+def _wf_next_phase_texts() -> str:
+    references = SKILLS["wf-next"].parent / "references"
+    return "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in (
+            SKILLS["wf-next"],
+            references / "phase-prepared.md",
+            references / "phase-mastered.md",
+            references / "phase-publishing.md",
+        )
+    )
+
+
 def test_workflow_skills_route_control_plane_mutations_through_owner_cli() -> None:
     """phase / stage / upload は Edit / Write で直接変更しない。"""
     wf_new = _text("wf-new")
     wf_next = _text("wf-next")
+    wf_next_all = _wf_next_phase_texts()
 
     for text in (wf_new, wf_next):
         assert "制御面キー (`phase` / `stage` / `upload` / `updated_at`)" in text
@@ -29,13 +43,13 @@ def test_workflow_skills_route_control_plane_mutations_through_owner_cli() -> No
         'yt-workflow-state --collection "$COLLECTION_DIR" set-phase complete',
         'yt-workflow-state --collection "$COLLECTION_DIR" set-upload --video-id',
     ):
-        assert command in wf_next
+        assert command in wf_next_all
 
 
 def test_known_direct_control_plane_instructions_do_not_return() -> None:
     """移行前の具体的な直接更新文言を縮小専用 ratchet として固定する。"""
     wf_new = _text("wf-new")
-    wf_next = _text("wf-next")
+    wf_next = _wf_next_phase_texts()
 
     assert '`phase = "prepared"` まで更新' not in wf_new
     assert '`phase: "publishing"`、`assets.master_video`' not in wf_next
@@ -79,7 +93,7 @@ def test_description_completion_routes_use_only_the_canonical_asset_key() -> Non
     video_description = (REPO_ROOT / ".claude" / "skills" / "video" / "references" / "describe.md").read_text(
         encoding="utf-8"
     )
-    wf_next = _text("wf-next")
+    wf_next = _wf_next_phase_texts()
 
     assert "assets.description" in video_description
     assert "description.generated" not in video_description
