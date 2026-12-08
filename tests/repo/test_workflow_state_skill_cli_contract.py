@@ -89,7 +89,14 @@ def test_description_completion_routes_use_only_the_canonical_asset_key() -> Non
 
 
 def test_workflow_music_engine_routes_use_the_canonical_planning_key() -> None:
-    wf_new = _text("wf-new")
+    wf_new = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in (
+            SKILLS["wf-new"],
+            SKILLS["wf-new"].parent / "references" / "pilot-check.md",
+            SKILLS["wf-new"].parent / "references" / "phase2.md",
+        )
+    )
     music_generate = (REPO_ROOT / ".claude" / "skills" / "music" / "references" / "generate.md").read_text(
         encoding="utf-8"
     )

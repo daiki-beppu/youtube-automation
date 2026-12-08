@@ -12,7 +12,13 @@ def _text(skill: str) -> str:
     skill_dir = SKILLS / skill
     paths = [skill_dir / "SKILL.md"]
     if skill == "wf-new":
-        paths.append(skill_dir / "references" / "phase2.md")
+        paths.extend(
+            (
+                skill_dir / "references" / "preselected-batch-entry.md",
+                skill_dir / "references" / "phase1-planning.md",
+                skill_dir / "references" / "phase2.md",
+            )
+        )
     return "\n".join(path.read_text(encoding="utf-8") for path in paths)
 
 
