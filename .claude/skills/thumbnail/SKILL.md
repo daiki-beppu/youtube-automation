@@ -158,26 +158,7 @@ uv run yt-thumbnail-text --background <collection-path>/10-assets/main.png --tit
 
 成功候補が1枚だけでも同じHTML cardでYes/No判断し、直接 `cp` しない。`auto_selection.enabled: true` の `selection_only` / `full` ではテキスト付き候補のWeb reviewを生成せず、既存 `yt-thumbnail-auto-select --apply` ownerを使う。`full` は既存どおりtextless背景承認も省略し、`selection_only` のtextless背景だけは上記Web reviewを維持する。
 ### Test & compare 用 A/B pattern（opt-in）
-`ab_test` 未設定または `enabled: false` では、この節を実行せず標準の `thumbnail.jpg` 1 枚だけを確定する。既存コマンド・ファイル・承認・state 契約は変えない。 有効化はチャンネル側 `config/skills/thumbnail.yaml` で行う。`patterns` は YouTube Studio の上限に合わせて 1〜3 件、`name` は英小文字・数字・ハイフン・アンダースコアの一意な名前、`variation` は空でない pattern 固有 clause とする。0 件・4 件以上・不正 name・重複 name・空 variation は、画像生成 API を呼ぶ前に `ConfigError` で理由付き停止する。
-```yaml
-ab_test:
-  enabled: true
-  patterns: [{name: a, variation: "Use a close-up composition with a larger subject."}, {name: b, variation: "Keep the composition and use a cool blue color palette."}, {name: c, variation: "Keep the visual treatment and use a shorter title copy."}]
-```
-有効時は次の順序で進める。
-1. 各 pattern の base prompt は同じ `image_generation.gemini.diff_prompt_template` 合成結果を使う。`yt-generate-image --ab-pattern <name>` が対応する `variation` をその最終プロンプト末尾へ追加する。pattern 間で base prompt、TTP / anatomy / IP safety clause を削除・変更しない。
-2. pattern ごとに候補を別名で生成する。AI 焼き込み経路の例:
-```bash
-uv run yt-generate-image \
-  --ttp-strict-references \
-  --reference <ref-a> --prompt "<diff_prompt_template 展開済み base prompt>" \
-  --ab-pattern a --output <collection-path>/10-assets/thumbnail-a-v1.jpg -y
-```
-   決定的合成経路では `variation` の構図・配色を textless 背景候補の生成へ反映し、コピー差分は pattern ごとの `yt-thumbnail-text --title ... --output thumbnail-<name>-v1.jpg` に反映する。`mode: full` 以外では各 pattern で `/thumbnail --compare` と目視確認を行い、個別にユーザー承認を得る。`full` では AskUserQuestion を省略し、期待候補が存在することを検証して自動確定した後、全 pattern を `/thumbnail --compare` へ回す。
-3. `full` 以外では承認済み候補だけを、`full` では存在検証に成功した候補だけを `10-assets/thumbnail-<name>.jpg` へ確定する。全 pattern の承認が揃うまでは `assets.thumbnail` を `true` にしない（`full` では全 pattern の自動確定完了を承認完了として扱う）。
-4. 全 pattern 確定後、先頭 pattern を互換出力へコピーする（例: `cmp thumbnail-a.jpg thumbnail.jpg` が成功する内容にする）。`/publish --upload` は従来どおり `thumbnail.jpg` を使うため変更不要。
-5. `20-documentation/thumbnail-prompts.md` の `A/B Test Pattern Prompts` に、全 pattern の name / final output / variation / API へ渡した最終プロンプトを保存する。
-6. YouTube Studio で対象動画のサムネイル編集を開き、**Test & compare** から最大 3 枚の `thumbnail-<name>.jpg` を手動登録する。公式 API はないため、このスキルから自動登録しない。
+`ab_test` 未設定または `enabled: false` では実行せず標準の `thumbnail.jpg` 1 枚だけを確定する。`ab_test.enabled: true` の場合のみ、生成前に [A/B pattern 詳細](references/ab-pattern.md) を読む。
 ### thumbnail-text-profile 適用（#1907）
 `/channel-research --market` が生成する `docs/channel-research.json` + `.html` pair を `read_published_json_document(..., RepositorySchema.CHANNEL_RESEARCH_REPORT)` で検証し、JSON の `thumbnail_text_profile`（`schema_version: 1`。キーの単一ソースは `.claude/skills/channel-research/references/market.md` の Step 4）を決定的合成の入力へ変換する。これは前提ガードではない。pair が存在しない、検証できない、または必須キーを満たさない場合は「thumbnail-text-profile なし」と表示し、エラーで停止しない。`config.default.yaml` の現行デフォルト値（チャンネル上書きがあれば deep-merge 後の実効値)のまま標準フローを続行する。変換表、ローカルフォント選定、`unknown` の扱いは [quality / operations 詳細](references/quality-and-operations.md) を読む。変換値は設定内容と根拠をユーザーに提示し、**承認を得てから** `config/skills/thumbnail.yaml` へ書き込む。書き込み後は deep-merge 後の実効値を再確認する。
 ### 承認済みサムネイルのアーカイブ
@@ -188,101 +169,9 @@ uv run python .claude/skills/thumbnail/references/archive-approved-thumbnail.py 
 ```
 自動選択では、既存どおりユーザー承認を省略し、`yt-thumbnail-auto-select --apply` が確定直後にこの処理を内部で実行してから workflow-state を更新する。設定不正、確定サムネ欠落、コピーまたは state 更新失敗は明示エラーで停止し、成功として扱わない。保存先・置換・ロールバックの詳細は [quality / operations 詳細](references/quality-and-operations.md) を読む。自動確定後の `/thumbnail --compare` と後工程の順序は変更しない。
 ### Single-Step / TTP モード（`generation_mode: "single_step"`、デフォルト・推奨）
-> **経路の位置づけ**: この章の「テキスト付き候補を先に生成 → 承認済み `thumbnail.jpg` から textless 再生成」が、未設定 / `text_render.mode: ai_burn_in` の標準手順である。`text_render.mode: deterministic` の場合だけ、同じ TTP 機構（参照画像選定・差分プロンプト構築・CLI 引数）を textless 背景候補 `main-v*.png/jpg` の生成に流用し、テキストを `yt-thumbnail-text` で合成する。
-ベンチマーク模倣（**TTP**: trace / imitate）の標準実装。テキスト付きベンチマーク参照画像（背景テクスチャ・オブジェクト配置・主役スケール・文字レイアウトを含む）を参照にして、**維持する勝ちパターンと差し替えるタイトルだけ**をプロンプトで指示する。1 回目の生成では、YouTube 用のテキスト付き `thumbnail-v*.jpg/png` 候補を作る。承認後、その `thumbnail.jpg` から textless `main-v*.png/jpg` を再生成する。 **重要**: 参照画像と同じ要素（レイアウト、固定オブジェクト、テキスト配置）はプロンプトに含めない。差分のみを指示することで、参照画像のクオリティを維持しつつ変更が正しく反映される。コピーではなくバリエーションを作るのがゴール。 **IP / 版権セーフティ (#569)**: TTP は参照画像のレイアウト・テクスチャ・オブジェクト配置を強く転写するため、ベンチマーク側に焼き込まれた**署名（サイン）・透かし・ロゴ・チャンネルバッジ・著作権表記等の識別マークがそのまま再現される事故が起きやすい**。プロンプト構築時は必ず標準除外 clause `no signature, no autograph, no watermark, no logo, no brand mark, clean corners` を含めること（config: `image_generation.gemini.single_step.ip_safety_clause`）。**参照元の識別マークはコピーしない — 版権 / IP リスクを生むため**、たとえ参照画像のスタイルガイドとして優秀でもサインや筆記体の署名は転写対象から外す。
-#### プリフライト
-`generation_mode: "single_step"` で `--reference` を指定せずに `uv run yt-generate-image` を起動するとエラー中断する。次の対処が必要:
-1. **skill-config に `reference_images.default` が未設定** → `config/skills/thumbnail.yaml` の `image_generation.gemini.reference_images.default` にベンチマークサムネのパス（文字列 1 件 or list 複数件）を設定
-2. **設定はあるが CLI 引数に展開していない** → `--reference <path>` で渡す。list なら `--reference A --reference B --reference C` のように複数指定
-3. **`--max-attempts N` に参照画像が足りない** → 同じベンチマークチャンネル内の別サムネイル画像を N 枚以上に増やす。ローテーションで同じ参照へ戻す運用はしない
-#### 参照画像（複数 + ローテーション）
-`reference_images.default` は同じベンチマークチャンネル内の複数サムネ候補を list で指定する。`--max-attempts N` で N 候補を出す場合、各 attempt は別参照画像 1 枚を使う。参照画像が N 枚未満、同じ画像の重複、`--no-rotate` による先頭固定はいずれもエラーになる。 `reference_images.dedup_recent_collections`（既定 `5`）は、各 collection の `20-documentation/thumbnail-prompts.md` に保存された `Reference Assignments` をローテーション履歴として使う。参照プールが候補数より大きい場合は、全参照が採用候補になる前に同じ先頭候補を再利用しない。プール自体が候補数未満なら参照画像の追加を促すエラーで停止し、履歴のない旧コレクションは無視、履歴ファイルの読取障害はエラーで停止する。`0` で履歴による除外を無効化できる。選定ロジックの正は `youtube_automation.domains.thumbnail.references.plan_ttp_reference_assignments` とする。 別チャンネル由来の参照画像や stock 画像を混ぜる場合は、TTP 参照プールとは別スコープとして扱う。混在させるなら `config/skills/thumbnail.yaml` 側で明示し、生成ログの `benchmark_channel=` と `thumbnail-prompts.md` の attempt 別参照欄で追跡できるようにする。
-| CLI 引数 | 用途 |
-|---|---|
-| `--max-attempts N` | 試行回数。各 attempt で別参照を 1 枚ずつ割当、出力は `-vN` で別保存 |
-| `--no-rotate` | single_step の複数候補では使用不可（同一参照再利用になるためエラー） |
-| `--reference-index N` | 特定の参照のみ使用（ローテーション無効、attempt=1） |
-config 側のデフォルトは `image_generation.gemini.single_step.{max_attempts, rotate}` で設定可能。
-#### プロンプト構築
-テンプレート展開と provider 間の共通方針は [generation workflow 詳細](references/generation-workflows.md) を読む。実行時は以下の入力と安全ゲートを必ず適用する。
-1. `image_generation.gemini.color_themes` からテーマのカラー設定を取得
-2. `image_generation.gemini.diff_prompt_template` のプレースホルダーを置換してプロンプト構築:
-   - `{background}`: カラーテーマの背景色（未指定時は `image_generation.gemini.brand_background` を使用）
-   - `{candle}`, `{cocktail_description}` などオブジェクト系プレースホルダ: `ideate.objects` や `color_themes` 配下の値
-   - `{title_line1}`, `{title_line2}`: コレクションタイトル
-3. 既定で展開する clause は `${ip_safety_clause}` の 1 つだけ。**`ip_safety_clause` (#569) は TTP モードで常時挿入必須** — チャンネル側で `diff_prompt_template` を組み立てる場合も必ず展開し、参照元の署名・透かし・ロゴが焼き込まれないようにする。空文字に上書きしての無効化は版権 / IP リスクを生むため非推奨。その他の opt-in clause（`variation_clause` / `style_lock_clause` / `typography_clause` / `anatomy_clause`）は既定空文字で、必要なチャンネルだけ override に本文を設定して展開する。キャラ + 手が写る構図で指の破綻（融合・本数異常・溶融）が出る場合は `anatomy_clause` を設定して展開する（#570）。複数 clause の同時積み上げは避ける（「プロンプト構築」章の原則参照）
-4. textless `main-v*.png/jpg` 再生成用プロンプトは、承認済み `thumbnail.jpg` を参照してから `single_step.text_strip_clause`（設定時）/ `Remove all text` 相当の除去指示を明示する。テキスト付き `thumbnail-v*.jpg/png` の初回生成プロンプトには展開しない
-#### 生成コマンド
-`reference_images.default` から `--reference` 引数を組み立てる。default では同じベンチマークチャンネル内の別サムネイル画像のみを使う。 `config/skills/thumbnail.yaml` の `image_generation.gemini.reference_images.default` を Read tool で確認し、 各パス（`CHANNEL_DIR` 相対）を絶対パスに解決して `--reference` を列挙する:
-```bash
-uv run yt-generate-image \
-  --reference <CHANNEL_DIR>/<default[0]> \
-  --reference <CHANNEL_DIR>/<default[1]> \
-  --ttp-strict-references \
-  --max-attempts 3 \
-  --prompt "<diff_prompt_template を置換したプロンプト>" \
-  --output <collection-path>/10-assets/thumbnail-v1.jpg -y
-```
-stock 画像を別スコープとして混ぜたい場合だけ、`config/skills/thumbnail.yaml` の `image_generation.gemini.reference_images.stock.enabled: true` を明示し、採用ログ stderr の `[INFO] stock 採用: ...` を保存する。stock を混ぜると「同じベンチマークチャンネルの別サムネ」ではなくなるため、生成後の `thumbnail-prompts.md` に attempt ごとの参照元を必ず記録する。
-4. テキスト付き候補は「手動候補の比較選択 Hard Gate」に従い、QA sidecar作成後に `yt-thumbnail-review --artifact thumbnail` でユーザーが指定した候補だけを `thumbnail.jpg` として確定・archiveする。成功候補が1枚でも同じWeb reviewを使う。
-5. 承認済み `thumbnail.jpg` を参照画像にして、textless 動画背景を AI 再生成:
-```bash
-COLLECTION_PATH="<collection-path>"
-TEXTLESS_PROMPT="$(cat <<'PROMPT'
-<textless background regeneration prompt>
-PROMPT
-)"
-uv run yt-generate-image \
-  --reference "${COLLECTION_PATH}/10-assets/thumbnail.jpg" \
-  --prompt "$TEXTLESS_PROMPT" \
-  --output "${COLLECTION_PATH}/10-assets/main-v1.png" -y
-```
-textless 再生成プロンプトでは、承認済みサムネの構図・主役スケール・光・色温度・背景テクスチャを維持し、タイトル文字・字幕・ロゴ・透かし・タイポグラフィだけを除去する。新しい文字や主役を追加しないことを明示する。
-6. `uv run yt-thumbnail-check <collection-path>/10-assets/main-v1.png --json` と比較QAをsidecarへ固定し、`yt-thumbnail-review --artifact main` のWeb reviewで承認・確定する（JPEG候補は`main.jpg`へ揃え、拡張子を偽装しない）
-7. `20-documentation/thumbnail-prompts.md` に、テキストなし背景生成プロンプトとテキスト付き生成プロンプトの両方を保存する
-#### 運用上の注意
-- **リトライ前提**: 画像生成プロバイダーは同一プロンプトでも瞬発的にエラーを返す。各 attempt 内で内蔵リトライ最大 2 回が走る
-- **テキスト付き版の先行確定**: `thumbnail.jpg` は文字入り YouTube サムネとして最初に承認する。`main.png/jpg` は承認済み `thumbnail.jpg` から後続生成する動画背景素材
-- **テキスト除去**: textless 再生成では、承認済みサムネ内のタイトル・字幕・チャンネル名・ロゴ・タイポグラフィが残りやすい。`text_strip_clause` / `Remove all text` を明示し、文字情報は `thumbnail.jpg` だけで扱う
-- **コスト**: 事前見積もりは `config/skills/thumbnail.yaml` の `image_generation.<provider>.cost_per_image_usd` を指定したときのみ CLI 表示に出る。未指定なら「不明」と表示され、実コストは GCP Cloud Console > Billing で確認する（`max_attempts × 1 リクエスト` ＋ 各 attempt で内蔵リトライ最大 2 回）
-#### 失敗時の対処
-雰囲気が出ない場合、外部ツールで手動生成した画像を `main.png` にコピーしない。ツール内で完結する代替策:
-1. `--reference-index N` で特定のベンチマーク参照に固定して試す
-2. `reference_images.default` の list を見直し、別のベンチマーク候補を追加
-3. `diff_prompt_template` の差分指示を見直し（特に `variation_clause` / `style_lock_clause` のオン/オフ）
-差分プロンプトの具体例は skill-config の `image_generation.gemini.diff_prompt_template` を参照し、チャンネル固有のオブジェクト・カラーを埋める。
-> **参考（オペレーター向け・実行時は無視してよい）**: `daiki-beppu/rjn` の `config/skills/thumbnail.yaml` が参考になる（jazzgak チャンネルの 5 サムネを `color_themes.<theme>.reference_image` で多軸切替）。private リポジトリのため下流リポジトリの実行者はアクセスできない。取得を試みないこと。
-#### TTP プリフライト・チェックリスト
-コレクション着手時は、本章上部のプロンプト構築や生成コマンドへ進む**前**に必ずここを通す。1 項目でも欠けると TTP モードの再現性が落ちる。
-- [ ] `reference_images.default` が設定済みで、同じベンチマークチャンネル内の別サムネイル画像を `--max-attempts` 以上の枚数だけ指している（`config/skills/thumbnail.yaml` の `image_generation.gemini.reference_images.default` を Read tool で確認する）
-- [ ] `image_generation.gemini.generation_mode` が `generation_mode: "single_step"` になっている。`two_phase` / `diff_from_reference` を使うなら理由を明示する
-- [ ] 同じ参照画像の重複、参照不足、`--no-rotate` による複数候補生成になっていない
-- [ ] `diff_prompt_template` に参照と重複する要素（レイアウト・固定オブジェクト・テキスト配置・既知の色味）を書いていない。差分のみを記述する
-- [ ] `diff_prompt_template` に `${ip_safety_clause}` 相当の除外句（`no signature, no autograph, no watermark, no logo, no brand mark, clean corners`）を含めている (#569)。参照元ベンチマークサムネに署名・サイン・透かし・チャンネルロゴ等の識別マークがある場合は特に必須
-- [ ] `workflow-state.json::planning.music.*`（`atmosphere` / `style` 等）は**音楽用フィールド**であり、その値を image prompt に転写していない (#1664)。画像の情景・被写体は `diff_prompt_template` とチャンネル規約（`fixed_character` / `composition_rules`）から組み立てる。音楽ムードを画像に反映したい場合も文言をそのままコピーせず、チャンネル規約に適合する表現へ翻訳する
-- [ ] `image_generation.gemini.forbid_keywords` にチャンネル規約違反の NG ワード（過去に混入事故のあった表現）が登録されているか確認した。未登録のチャンネルは no-op のまま進めてよい
-- [ ] stock 合成（#364）の扱いを確認し、`image_generation.gemini.reference_images.stock.enabled` が意図どおりになっている
-- [ ] ベンチマーク参照からテキスト付き `thumbnail-v1.jpg/png` を生成し、構図・色温度・背景テクスチャ・タイトル可読性をユーザー承認する段取りになっている
-- [ ] 承認済み `thumbnail.jpg` を参照して textless `main-v1.png/jpg` を再生成する段取りになっている
-- [ ] サムネ承認**前**に `/thumbnail --compare` を実行し、320px 縮小時の文字可読性・コントラスト・主役認識を検証する段取りになっている
-- [ ] `20-documentation/thumbnail-prompts.md` にテキストなし背景生成プロンプトとテキスト付き生成プロンプトの両方を保存する段取りになっている
-チェック通過後に本章上部の手順へ戻って `/thumbnail` を進める。CLI エラーで止まったときは、このチェックリストではなく本章上部の `#### プリフライト` を参照する。
+既定の TTP 経路を実行するときは、プリフライト・参照ローテーション・プロンプト構築・生成コマンド・失敗時の対処・TTP プリフライトチェックリストを [Single-Step / TTP 詳細](references/single-step.md) から読む。
 ### Two-Phase モード（従来方式・フォールバック）
-Two-Phase は旧チャンネル向けのフォールバック。使う場合も、テキスト付き `thumbnail.jpg` を先に承認し、承認済み `thumbnail.jpg` から textless `main.png/jpg` を後続生成する。最終契約は `thumbnail.jpg`（テキスト付き YouTube サムネ）と `main.png/jpg`（テキストなし動画背景）を別成果物として確定する。
-#### Phase 1: 既存参照の選択（新規生成しない）
-既存 `main.png/jpg`、`planning-preview.png`、または `reference_images` は、Phase 2 のテキスト付き候補生成の参照素材としてだけ使う。ここでは `yt-generate-image` を実行せず、textless 動画背景として承認・確定もしない。最終 `main.png/jpg` は Phase 3 で承認済み `thumbnail.jpg` から AI 再生成する。 参照素材を選ぶ場合:
-1. テーマに合う既存 `main.png/jpg`、`planning-preview.png`、または `reference_images` から 1 枚以上を選択する
-2. `open` でプレビューし、Phase 2 のテキスト付き候補生成の参照に使えるかだけ確認する
-3. 参照素材を `main.png/jpg` へコピーしない。`main.png/jpg` は Phase 3 でだけ確定する
-#### Phase 2: テキストオーバーレイ（thumbnail.jpg）
-1. `image_generation.gemini.thumbnail_text` からテキスト設定を取得
-2. テキストオーバーレイプロンプトを構築:
-**`thumbnail_text.text_overlay_prompt` が定義されている場合（推奨）:** テンプレート内の `{title_line1}`, `{title_line2}`, `{channel_name}` をコレクションのタイトルとチャンネル名で置換して使用。 **未定義の場合（フォールバック）:** [generation workflow 詳細](references/generation-workflows.md) から正規の sample prompt へルーティングする。 `text_overlay_prompt` が実質単一の入口。旧個別フィールド（`channel_name_style` / `title_format` / `title_prefix` / `copy_position` / `color` / `decoration`）は deprecated で、位置・色・装飾の意図は `text_overlay_prompt` の本文に直接書く（段階的廃止 #1702）。
-3. 生成: `uv run yt-generate-image --reference <既存参照画像> --prompt <テキスト指示> --output 10-assets/thumbnail-v1.jpg -y`
-4. テキスト付き候補は「手動候補の比較選択 Hard Gate」に従い、QA sidecar作成後に `yt-thumbnail-review --artifact thumbnail` でユーザーが指定した候補だけを `thumbnail.jpg` として確定・archiveする。
-#### Phase 3: 承認済み thumbnail から textless main を再生成
-1. 承認済み `thumbnail.jpg` を参照して textless `main-v1.png` を AI 再生成する。
-2. QA結果をsidecarへ固定し、`yt-thumbnail-review --artifact main` のWeb reviewで承認して動画背景を確定する（JPEG候補は`main.jpg`へ揃え、拡張子を偽装しない）。
+旧チャンネル向けフォールバック（`generation_mode: "two_phase"`）を実行するときだけ、[Two-Phase 詳細](references/two-phase.md) を読む。
 ## フォント安定化（#1332 / #1907）
 「サムネの文字フォントが毎回バラバラになる」問題への対処。フォントの扱いは 2 経路あり、`text_render.mode` で選択する。
 | 経路 | 仕組み | フォント再現性 |
@@ -291,39 +180,7 @@ Two-Phase は旧チャンネル向けのフォールバック。使う場合も�
 | **決定的合成経路**（`deterministic`・opt-in） | textless 背景に実フォントファイル（.ttf/.otf/.ttc）を Pillow で描画 | **完全に安定**。同一の背景・テキスト・設定なら常に同一出力 |
 「標準生成順序とファイル契約」の標準は AI プロンプト経路で文字入りサムネを先に確定する。決定的合成を選んだ場合は textless 背景の承認後に合成し、文字入り画像を `--background` に流用しない。`yt-thumbnail-text` が失敗しても AI 経路へ無断で切り替えない。 font config、`typography_clause`、ライセンス、失敗時の切り替えは [quality / operations 詳細](references/quality-and-operations.md) を読む。`yt-thumbnail-text` が失敗したら理由を表示して終了コード 1 で停止し、無断で fallback しない。
 ## 自動選択（auto-selection・opt-in）
-TTP 参照画像が固定されているチャンネルでは、候補生成後のユーザー承認を省略し、`uv run yt-thumbnail-auto-select` で `10-assets/thumbnail.jpg` を自動確定できる。自動化範囲は deep-merge 後の `auto_selection.mode` で分岐する。
-| 実効設定 | テーマ確認 | 生成可否 | textless 背景承認 | 候補承認 |
-|---|---|---|---|---|
-| `enabled: false` / 未設定 | 実行 | 実行 | 実行 | 実行 |
-| `enabled: true`, `mode: selection_only` または mode 未設定 | 実行 | 実行 | 実行 | **省略** |
-| `enabled: true`, `mode: full` | **省略** | **省略**（生成 CLI に `-y`） | **省略** | **省略** |
-`selection_only` の既存手順は変更しない。参照プールに `max_reference_distance`（既定 0.40）超過があれば参照ごとの構造化診断を出して警告継続し、`full` は strict 参照生成の API 呼び出し前と自動選択前に停止する。prompt の色・背景指定は参照プール外れ値の代替対策にしない。`auto_selection.enabled` が false / 未設定のチャンネルも従来の手動承認フローを使う。 有効化キーと採点パラメータは [quality / operations 詳細](references/quality-and-operations.md) を読む。
-### `mode: full` のテーマ自動決定
-`$ARGUMENTS` があればその値を最優先し、テーマ確認は行わない。`$ARGUMENTS` 省略時は次の順で 1 件に決定する。空値や複数候補を推測で補完しない。
-1. **config のテーマ設定**: deep-merge 後の `image_generation.gemini.color_themes` にキーが 1 件だけなら、そのキーを使う。複数キーの場合は、collection ディレクトリ名または `workflow-state.json::collection_name` に完全なハイフン区切り語として一致するキーが 1 件だけならそれを使う
-2. **collection metadata**: 1 で決まらない場合は対象 collection の `workflow-state.json::theme` を使う
-解決した値とソース（`arguments` / `config.color_themes` / `workflow-state.theme`）をログへ 1 行表示して生成へ進む。候補が 0 件、複数一致、metadata 欠落、または config のテーマキーと metadata が矛盾する場合は質問で解決せず、「full モード失敗時の手動切替」を表示して停止する。
-### 実行手順
-`auto_selection.enabled: true` のチャンネルのみ実行する。無効チャンネルで実行すると終了コード 2 の明示エラーになる。
-1. `mode: selection_only` は候補生成前のテーマ・生成可否・textless 背景承認を従来どおり実行する。`mode: full` はテーマを上記手順で自動決定し、生成 CLI に `-y` を渡す。生成コマンドが非 0 または期待候補が 0 件なら手動切替を表示して停止する。
-2. 候補生成後、dry-run で採点とランキングを確認する:
-```bash
-uv run yt-thumbnail-auto-select <collection-path> --dry-run
-```
-3. dry-run が成功したら、どちらの mode も質問を挟まず apply で確定する（`--json` で選択理由を構造化出力できる）:
-```bash
-uv run yt-thumbnail-auto-select <collection-path> --apply
-```
-採点は deterministic・学習なしで、16:9 と最小解像度を満たす候補から参照群に最も近い候補を選ぶ。特徴量、centroid、distance、監査ログの詳細は [quality / operations 詳細](references/quality-and-operations.md) を読む。 失敗時は silent fallback しない（終了コード 1 / 2 の明示エラー）:
-- 候補なし / 参照画像なし / 適格候補なし（全候補が 16:9 逸脱・解像度不足）
-- 確定済み `thumbnail.jpg` / `thumbnail.png` が既に存在（上書きは `--force` の明示が必要）
-- `auto_selection.enabled` が false のまま実行
-### full モード失敗時の手動切替
-`mode: full` でテーマ解決、画像生成、dry-run、または apply のいずれかが失敗したら、確定済みとして state を更新せず次を表示して停止する。
-1. `config/skills/thumbnail.yaml` の `image_generation.auto_selection.mode` を `selection_only` に変更する（または `mode` を削除して既定へ戻す）
-2. `/thumbnail <theme>` を再実行し、テーマ確認・生成可否・textless 背景承認を含む手動フローで候補を再生成する。候補確定だけは従来どおり自動選択される
-3. 自動選択自体を使わず候補も手動承認する場合は `image_generation.auto_selection.enabled: false` にして `/thumbnail <theme>` を再実行する
-CLI が「適格候補がありません」と返した場合も、エラー内の `selection_only` / 手動フロー案内と同じこの手順を使う。設定を自動で書き換えたり、不適格候補を `--force` で採用したりしない。 自動確定後も `/thumbnail --compare` の 320px 視認性検証と下記の品質チェックリストは通すこと。textless `main.png` 再生成以降の後工程は従来どおり。
+`image_generation.auto_selection.enabled: true` のチャンネルで `uv run yt-thumbnail-auto-select` を使う場合のみ、実行前に [自動選択詳細](references/auto-selection.md) を読む（`mode: full` のテーマ自動決定、dry-run / apply 手順、`full モード失敗時の手動切替` を定義）。無効・未設定チャンネルは従来の手動承認フローを使う。
 ## 品質チェック
 textless 背景候補の自動セルフチェック（#489）:
 ```bash
@@ -343,48 +200,10 @@ TTP 構図逸脱（wet_runway 不在・矩形ロゴ混入・テキスト burned-
 3. `/audit --alignment` で不整合が出たコレクションは `/thumbnail` で再生成し、再度 `/thumbnail --compare` で 320px 視認性を確認する。
 ## プロンプト保存
 プロンプトは `20-documentation/thumbnail-prompts.md` に保存する。provider / model / style、attempt ごとの output / reference / benchmark channel、テキスト付き生成プロンプト、textless 背景生成プロンプト、A/B pattern ごとの最終プロンプトを欠落なく記録する。正規テンプレートは [quality / operations 詳細](references/quality-and-operations.md) を使う。
-## ファイル命名ルール（上書き禁止）
-| ファイル | 用途 |
-|---------|------|
-| `thumbnail.jpg` | YouTube アップロード用のテキスト付き最終サムネ |
-| `thumbnail-<name>.jpg` | `ab_test.enabled: true` の Test & compare 用最終サムネ（最大 3 枚） |
-| `thumbnail-<name>-v{N}.jpg` / `.png` | pattern 別の承認前候補 |
-| `thumbnail-v{N}.jpg` / `thumbnail-v{N}.png` / `thumbnail-codex-v{N}.png` | テキスト付き候補 |
-| `main.png` / `main.jpg` | 動画背景・`/thumbnail --loop` 入力用のテキストなし最終画像 |
-| `main-v{N}.png` / `main-v{N}.jpg` | テキストなし背景候補 |
-| `loop.mp4` | `loop-video` 有効チャンネルだけで生成する動画背景。無効チャンネルでは作らない |
-### クリーンアップ（承認後に必ず実行・stock 退避）
-不採用候補は `<channel_dir>/assets/stock/<theme>/` に隣接メタデータ付きで退避する（#364）。
-```bash
-THEME="<theme-slug>"   # 例: tavern / library / jazz-bar
-uv run yt-stock-archive \
-  10-assets/main-v*.png 10-assets/main-v*.jpg \
-  10-assets/thumbnail-v*.jpg 10-assets/thumbnail-v*.png 10-assets/thumbnail-codex-v*.png \
-  --theme "$THEME" \
-  --source-collection "$(pwd)" \
-  --source-role thumbnail_candidate \
-  --meta-json - <<JSON
-{
-  "provider": "<provider>",
-  "model": "<model>",
-  "generation_mode": "<mode>",
-  "prompt": "<最終生成プロンプト>",
-  "reference_images": ["<参照画像 1>", "<参照画像 2>"]
-}
-JSON
-```
-`config/skills/thumbnail.yaml` の `image_generation.stock.enabled: false` に設定するとこの CLI は退避せず単純削除する。
 ### `workflow-state.json` 更新
 画像確認・承認後、`uv run yt-workflow-state --collection <collection-path> set-thumbnail-approved true` を実行する。`textless.enabled: false` では `share_thumbnail_as_main.py` の成功と `thumbnail.jpg` / `main.jpg` の SHA-256 一致、`main.png` 不在を確認した後だけ実行する。`mode: full` では目視確認と AskUserQuestion を省略し、既存の自動確定成功を承認完了として扱う。`ab_test.enabled: true` の場合は、設定された全 pattern の `thumbnail-<name>.jpg` が存在し、各 pattern の承認（`full` では自動確定）が完了し、`thumbnail.jpg` が先頭 pattern と同一内容であることを確認してからだけ実行する。一部 pattern の承認・確定に失敗した状態では `false` のままにする。 `yt-thumbnail-auto-select --apply` で確定した場合は、選択候補・distance・ランキング・参照画像ごとの centroid distance / outlier 判定・実行時刻が `thumbnail_auto_selection` キーに監査ログとして自動記録される（#1370、#2952）。
 ## stock 退避と再利用
-不採用画像は `<channel_dir>/assets/stock/<theme-slug>/` に画像と隣接メタデータを退避する。メタデータの schema、retention、参照プールへの合成条件は [quality / operations 詳細](references/quality-and-operations.md) を読む。 stock の操作 CLI:
-| CLI | 用途 |
-|---|---|
-| `uv run yt-stock-list [--theme T] [--source-role R] [--limit N] [--format table\|json]` | stock 一覧（新しい順） |
-| `uv run yt-stock-preview [--theme T] [--limit N]` | macOS `open` でプレビュー起動 |
-| `uv run yt-stock-prune [--retention-days N] [--max-per-theme N] [--dry-run]` | 古い画像 / 上限超過分を削除（config 既定値あり） |
-### stock 再利用（参照画像プールへの自動合成）
-stock 合成は default OFF。TTP strict 候補生成では stock を混ぜない。必要なチャンネルだけ `image_generation.gemini.reference_images.stock.enabled: true` を明示し、TTP strict ではない汎用参照生成に限る。設定例と採用ログの読み方は [quality / operations 詳細](references/quality-and-operations.md) を読む。
+ファイル命名ルール（上書き禁止）、承認後の不採用候補クリーンアップ（`uv run yt-stock-archive`）、stock 操作・再利用は [ファイル命名と stock 退避・再利用](references/stock-archive.md) を読む。`--iterate` の状態契約は [state contract](references/state-contract.md) を正とする。
 ## 所要時間と完了報告
 `uv run yt-generate-image` は Gemini / OpenAI への API 同期呼び出しで **10〜30 秒** ブロックする。`--max-attempts N` でローテーション生成する場合は `N × 10〜30 秒`。 承認済みの生成を subagent / background session で実行するときは、対話入力を待たない `-y < /dev/null` を必ず付ける。承認前の cost gate をこの指定で迂回してはならない。生成 process は fire-and-forget にせず、同じ担当が exit code を観測するまで foreground で待つか、session を 30 秒以下の間隔で poll する。process が動作中の状態を完了として報告しない。
 ```bash

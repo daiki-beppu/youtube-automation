@@ -1,0 +1,1 @@
+- `.claude/skills/thumbnail/SKILL.md` のモード別・オプション手順（A/B pattern・Single-Step / TTP・Two-Phase・自動選択・ファイル命名と stock 退避）を `references/` へ段階的開示し、本体を 250 行未満に整理した（#5312）。

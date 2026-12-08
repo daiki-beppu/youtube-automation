@@ -10,7 +10,7 @@ Issue #132 で `cost_tracker.PRICING` / `estimate_cost` を撤廃したため、
   直接参照 (`estimate_cost` 不使用)
 
 対象ファイル:
-- .claude/skills/thumbnail/SKILL.md (ttp_swap モードのコスト記述)
+- .claude/skills/thumbnail/references/single-step.md (ttp_swap モードのコスト記述)
 - .claude/skills/wf-new/references/ideate.md (Phase 4-2 のコスト一括確認)
 - .claude/skills/thumbnail/config.default.yaml (cost_per_image_usd コメント例)
 """
@@ -26,7 +26,7 @@ from tests.helpers.paths import REPO_ROOT
 _REPO_ROOT = REPO_ROOT
 _SKILLS_DIR = _REPO_ROOT / ".claude" / "skills"
 
-THUMBNAIL_SKILL_MD = _SKILLS_DIR / "thumbnail" / "SKILL.md"
+THUMBNAIL_SINGLE_STEP_MD = _SKILLS_DIR / "thumbnail" / "references" / "single-step.md"
 THUMBNAIL_CONFIG_YAML = _SKILLS_DIR / "thumbnail" / "config.default.yaml"
 IDEATE_SKILL_MD = _SKILLS_DIR / "wf-new" / "references" / "ideate.md"
 
@@ -39,11 +39,11 @@ def _read(path: Path) -> str:
 
 
 def _ttp_swap_cost_section(text: str) -> str:
-    """thumbnail/SKILL.md の ttp_swap モード「運用上の注意」配下、'**コスト**' の行を返す。"""
+    """thumbnail/references/single-step.md の ttp_swap モード「運用上の注意」配下、'**コスト**' の行を返す。"""
     for line in text.splitlines():
         if line.lstrip().startswith("- **コスト**"):
             return line
-    raise AssertionError("thumbnail/SKILL.md に '**コスト**' の行が見つかりません")
+    raise AssertionError("thumbnail/references/single-step.md に '**コスト**' の行が見つかりません")
 
 
 def _phase_4_2_block(text: str) -> str:
@@ -74,31 +74,31 @@ def _config_yaml_image_generation_block(text: str) -> str:
 
 
 def test_thumbnail_skill_md_cost_line_drops_legacy_hardcoded_values() -> None:
-    """Given thumbnail/SKILL.md ttp_swap '**コスト**' 行
+    """Given thumbnail/references/single-step.md ttp_swap '**コスト**' 行
     When 修正後のドキュメントを読む
     Then 旧ハードコード値 (`$0.04〜$0.08`) が消えている。
     """
-    line = _ttp_swap_cost_section(_read(THUMBNAIL_SKILL_MD))
+    line = _ttp_swap_cost_section(_read(THUMBNAIL_SINGLE_STEP_MD))
     assert "$0.04" not in line, f"`$0.04` ハードコードが残存: {line}"
     assert "$0.08" not in line, f"`$0.08` ハードコードが残存: {line}"
 
 
 def test_thumbnail_skill_md_cost_line_drops_cost_tracker_pricing_reference() -> None:
-    """Given thumbnail/SKILL.md ttp_swap '**コスト**' 行
+    """Given thumbnail/references/single-step.md ttp_swap '**コスト**' 行
     When 修正後のドキュメントを読む
     Then `cost_tracker.PRICING` 参照が削除されている (Issue #132 で撤廃済み)。
     """
-    line = _ttp_swap_cost_section(_read(THUMBNAIL_SKILL_MD))
+    line = _ttp_swap_cost_section(_read(THUMBNAIL_SINGLE_STEP_MD))
     assert "cost_tracker.PRICING" not in line, f"`cost_tracker.PRICING` 参照が残存 (Issue #132 で撤廃済み): {line}"
 
 
 def test_thumbnail_skill_md_cost_line_points_to_gcp_or_skill_config() -> None:
-    """Given thumbnail/SKILL.md ttp_swap '**コスト**' 行
+    """Given thumbnail/references/single-step.md ttp_swap '**コスト**' 行
     When 修正後のドキュメントを読む
     Then 単価ソースとして "GCP Cloud Console" もしくは
         skill-config の `cost_per_image_usd` を案内している。
     """
-    line = _ttp_swap_cost_section(_read(THUMBNAIL_SKILL_MD))
+    line = _ttp_swap_cost_section(_read(THUMBNAIL_SINGLE_STEP_MD))
     assert ("GCP Cloud Console" in line) or ("cost_per_image_usd" in line), (
         f"単価ソース (GCP Cloud Console / cost_per_image_usd) のいずれも案内されていない: {line}"
     )

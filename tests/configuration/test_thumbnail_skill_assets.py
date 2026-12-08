@@ -44,6 +44,31 @@ def _read_thumbnail_quality_and_operations() -> str:
     return path.read_text(encoding="utf-8")
 
 
+def _read_thumbnail_ab_pattern() -> str:
+    path = _repo_root() / ".claude" / "skills" / "thumbnail" / "references" / "ab-pattern.md"
+    return path.read_text(encoding="utf-8")
+
+
+def _read_thumbnail_single_step() -> str:
+    path = _repo_root() / ".claude" / "skills" / "thumbnail" / "references" / "single-step.md"
+    return path.read_text(encoding="utf-8")
+
+
+def _read_thumbnail_two_phase() -> str:
+    path = _repo_root() / ".claude" / "skills" / "thumbnail" / "references" / "two-phase.md"
+    return path.read_text(encoding="utf-8")
+
+
+def _read_thumbnail_auto_selection() -> str:
+    path = _repo_root() / ".claude" / "skills" / "thumbnail" / "references" / "auto-selection.md"
+    return path.read_text(encoding="utf-8")
+
+
+def _read_thumbnail_stock_archive() -> str:
+    path = _repo_root() / ".claude" / "skills" / "thumbnail" / "references" / "stock-archive.md"
+    return path.read_text(encoding="utf-8")
+
+
 def _read_thumbnail_prompt_schema() -> str:
     path = _repo_root() / ".claude" / "skills" / "thumbnail" / "references" / "prompt-schema.md"
     return path.read_text(encoding="utf-8")
@@ -239,24 +264,26 @@ def test_thumbnail_compare_is_disclosed_as_a_thumbnail_mode() -> None:
 
 def test_thumbnail_skill_adds_ttp_preflight_checklist_before_two_phase_section() -> None:
     skill = _read_thumbnail_skill()
+    single_step = _read_thumbnail_single_step()
 
-    checklist_idx = skill.find("#### TTP プリフライト・チェックリスト")
-    recovery_idx = skill.find("#### 失敗時の対処")
+    checklist_idx = single_step.find("#### TTP プリフライト・チェックリスト")
+    recovery_idx = single_step.find("#### 失敗時の対処")
+    single_step_route_idx = skill.find("[Single-Step / TTP 詳細](references/single-step.md)")
     two_phase_idx = skill.find("### Two-Phase モード（従来方式・フォールバック）")
 
     assert recovery_idx != -1
     assert checklist_idx != -1
+    assert recovery_idx < checklist_idx
+    assert single_step_route_idx != -1
     assert two_phase_idx != -1
-    assert recovery_idx < checklist_idx < two_phase_idx
+    assert single_step_route_idx < two_phase_idx
 
 
 def test_ttp_preflight_checklist_covers_required_operational_checks() -> None:
-    skill = _read_thumbnail_skill()
-    checklist_block = _slice_between(
-        skill,
-        "#### TTP プリフライト・チェックリスト",
-        "### Two-Phase モード（従来方式・フォールバック）",
-    )
+    single_step = _read_thumbnail_single_step()
+    checklist_idx = single_step.find("#### TTP プリフライト・チェックリスト")
+    assert checklist_idx != -1
+    checklist_block = single_step[checklist_idx:]
 
     assert "reference_images.default" in checklist_block
     assert 'generation_mode: "single_step"' in checklist_block
@@ -271,9 +298,12 @@ def test_ttp_preflight_checklist_covers_required_operational_checks() -> None:
 
 def test_thumbnail_skill_isolates_private_repo_reference_as_operator_note() -> None:
     skill = _read_thumbnail_skill()
-    rjn_lines = [line for line in skill.splitlines() if "daiki-beppu/rjn" in line]
+    single_step = _read_thumbnail_single_step()
+    rjn_lines = [line for line in single_step.splitlines() if "daiki-beppu/rjn" in line]
 
+    assert "daiki-beppu/rjn" not in skill
     assert "実装事例として" not in skill
+    assert "実装事例として" not in single_step
     assert rjn_lines == [
         "> **参考（オペレーター向け・実行時は無視してよい）**: `daiki-beppu/rjn` の "
         "`config/skills/thumbnail.yaml` が参考になる"
@@ -357,11 +387,7 @@ def test_thumbnail_skill_documents_ai_burn_in_default_and_deterministic_opt_in()
         "### 標準生成順序とファイル契約",
         "### thumbnail-text-profile 適用（#1907）",
     )
-    single_step_block = _slice_between(
-        skill,
-        "### Single-Step / TTP モード",
-        "### Two-Phase モード（従来方式・フォールバック）",
-    )
+    single_step_block = _read_thumbnail_single_step()
 
     for required in (
         "textless 動画背景の生成 → `yt-thumbnail-text` による実フォント合成",
@@ -457,16 +483,8 @@ def test_thumbnail_skill_requires_manual_comparison_before_selecting_multiple_ca
         "### 標準生成順序とファイル契約",
         "### Test & compare 用 A/B pattern（opt-in）",
     )
-    single_step_block = _slice_between(
-        skill,
-        "### Single-Step / TTP モード",
-        "### Two-Phase モード（従来方式・フォールバック）",
-    )
-    two_phase_block = _slice_between(
-        skill,
-        "### Two-Phase モード（従来方式・フォールバック）",
-        "## フォント安定化",
-    )
+    single_step_block = _read_thumbnail_single_step()
+    two_phase_block = _read_thumbnail_two_phase()
 
     assert "背景候補は「手動候補の比較選択 Hard Gate」" in standard_block
     assert "テキスト付き候補は「手動候補の比較選択 Hard Gate」" in standard_block
@@ -775,17 +793,9 @@ def test_thumbnail_archive_is_opt_in_and_wired_after_every_approval_path() -> No
         "### 標準生成順序とファイル契約",
         "### thumbnail-text-profile 適用（#1907）",
     )
-    single_step_block = _slice_between(
-        skill,
-        "### Single-Step / TTP モード",
-        "### Two-Phase モード（従来方式・フォールバック）",
-    )
-    two_phase_block = _slice_between(
-        skill,
-        "### Two-Phase モード（従来方式・フォールバック）",
-        "## フォント安定化",
-    )
-    auto_selection_block = _slice_between(skill, "## 自動選択", "## 品質チェック")
+    single_step_block = _read_thumbnail_single_step()
+    two_phase_block = _read_thumbnail_two_phase()
+    auto_selection_block = _read_thumbnail_auto_selection()
 
     for wired_block in (codex_block, standard_block, single_step_block, two_phase_block):
         assert wired_block.find("thumbnail.jpg") < wired_block.find("yt-thumbnail-review --artifact thumbnail")
@@ -814,12 +824,15 @@ def test_thumbnail_skill_documents_full_auto_selection_gate_contract() -> None:
     """#2167: full は 4 ゲートを省略し、selection_only の既存範囲を変えない。"""
     skill = _read_thumbnail_skill()
     opening_gate = "\n".join(skill.splitlines()[:65])
-    auto_selection = _slice_between(skill, "## 自動選択", "## 品質チェック")
+    auto_selection_dispatch = _slice_between(skill, "## 自動選択", "## 品質チェック")
+    auto_selection = _read_thumbnail_auto_selection()
 
     for gate in ("テーマ確認", "生成可否", "textless 背景承認", "テキスト付き候補承認"):
         assert gate in opening_gate
     assert "mode: full" in opening_gate
     assert "残り 3 ゲートは実行する" in opening_gate
+    assert "[自動選択詳細](references/auto-selection.md)" in auto_selection_dispatch
+    assert "full モード失敗時の手動切替" in auto_selection_dispatch
 
     assert "config のテーマ設定" in auto_selection
     assert "collection metadata" in auto_selection
@@ -843,7 +856,8 @@ def test_thumbnail_skill_initial_generation_examples_output_text_included_candid
 def test_thumbnail_skill_applies_typography_to_thumbnail_prompt_only() -> None:
     """#1901: single_step の書体指定は thumbnail 生成だけに使う。"""
     skill = _read_thumbnail_skill()
-    prompt_construction_block = _slice_between(skill, "#### プロンプト構築", "#### 生成コマンド")
+    single_step = _read_thumbnail_single_step()
+    prompt_construction_block = _slice_between(single_step, "#### プロンプト構築", "#### 生成コマンド")
     font_block = _slice_between(skill, "## フォント安定化", "## 自動選択")
     font_details = _slice_between(_read_thumbnail_quality_and_operations(), "## フォント運用", "## auto-selection")
 
@@ -857,13 +871,16 @@ def test_thumbnail_skill_applies_typography_to_thumbnail_prompt_only() -> None:
 
 def test_thumbnail_skill_prompt_log_and_file_contract_cover_issue_1310_outputs() -> None:
     """#1310: prompt 保存とファイル命名が thumbnail/main/loop の役割を明示する。"""
-    skill = _read_thumbnail_skill()
     prompt_block = _slice_between(
         _read_thumbnail_quality_and_operations(),
         "## プロンプト保存テンプレート",
         "## stock 退避と再利用",
     )
-    naming_block = _slice_between(skill, "## ファイル命名ルール（上書き禁止）", "### クリーンアップ")
+    naming_block = _slice_between(
+        _read_thumbnail_stock_archive(),
+        "## ファイル命名ルール（上書き禁止）",
+        "### クリーンアップ",
+    )
 
     for required in (
         "## Textless Background Prompt (main.png/main.jpg)",
@@ -933,8 +950,8 @@ def test_thumbnail_skill_quality_check_separates_thumbnail_and_textless_main_qa(
 
 def test_thumbnail_skill_cleanup_archives_png_candidates() -> None:
     """#1310: 承認後 cleanup は main/thumbnail の PNG 候補も stock 退避する。"""
-    skill = _read_thumbnail_skill()
-    cleanup_block = _slice_between(skill, "### クリーンアップ", "### `workflow-state.json` 更新")
+    stock_archive = _read_thumbnail_stock_archive()
+    cleanup_block = _slice_between(stock_archive, "### クリーンアップ", "## stock 退避と再利用")
 
     for required in (
         "10-assets/main-v*.png",
@@ -948,8 +965,7 @@ def test_thumbnail_skill_cleanup_archives_png_candidates() -> None:
 
 def test_thumbnail_skill_two_phase_keeps_thumbnail_and_main_separate() -> None:
     """#1310: Two-Phase フォールバックでも thumbnail と textless main を別成果物にする。"""
-    skill = _read_thumbnail_skill()
-    two_phase_block = _slice_between(skill, "### Two-Phase モード", "## 品質チェック")
+    two_phase_block = _read_thumbnail_two_phase()
     reference_phase_block = _slice_between(
         two_phase_block,
         "#### Phase 1: 既存参照の選択（新規生成しない）",
@@ -1098,11 +1114,9 @@ def test_thumbnail_text_render_mode_rejects_invalid_values(tmp_path, text_render
 
 def test_thumbnail_skill_documents_ab_test_outputs_prompts_and_approval_contract() -> None:
     skill = _read_thumbnail_skill()
-    block = _slice_between(
-        skill,
-        "### Test & compare 用 A/B pattern（opt-in）",
-        "### thumbnail-text-profile 適用（#1907）",
-    )
+    block = _read_thumbnail_ab_pattern()
+
+    assert "[A/B pattern 詳細](references/ab-pattern.md)" in skill
 
     for required in (
         "`ab_test` 未設定または `enabled: false`",
@@ -1194,24 +1208,26 @@ def test_thumbnail_default_config_keeps_font_stabilization_contract() -> None:
 
 def test_thumbnail_skill_requires_reference_per_ttp_attempt_and_drops_prompt_only_fallback() -> None:
     skill = _read_thumbnail_skill()
+    single_step = _read_thumbnail_single_step()
+    combined = skill + "\n" + single_step
 
     assert "参照画像モード（必須）" in skill
     assert "同じベンチマークチャンネル内の別サムネイル画像" in skill
-    assert "各 attempt は別参照画像" in skill
+    assert "各 attempt は別参照画像" in single_step
     assert "thumbnail-prompts.md" in skill
-    assert "benchmark_channel" in skill
-    assert "プロンプトベースモード" not in skill
-    assert "参照画像なしでプロンプトのみで生成" not in skill
+    assert "benchmark_channel" in single_step
+    assert "プロンプトベースモード" not in combined
+    assert "参照画像なしでプロンプトのみで生成" not in combined
 
 
 def test_ttp_reference_dedup_is_documented_and_collection_ideate_passes_it() -> None:
-    skill = _read_thumbnail_skill()
+    single_step = _read_thumbnail_single_step()
     config = _load_thumbnail_default_config()
     ideate_skill = (_repo_root() / ".claude" / "skills" / "wf-new" / "references" / "ideate.md").read_text(
         encoding="utf-8"
     )
 
-    assert "reference_images.dedup_recent_collections" in skill
+    assert "reference_images.dedup_recent_collections" in single_step
     assert config["image_generation"]["gemini"]["reference_images"]["dedup_recent_collections"] == 5
     assert ".claude/skills/wf-new/references/select-ttp-references.py" in ideate_skill
     assert ".claude/skills/wf-new/references/record-ttp-reference-assignments.py" in ideate_skill
@@ -1929,7 +1945,14 @@ def test_thumbnail_skill_routes_generation_details_without_moving_runtime_contra
     for mode in ("`single_step`", "`diff_from_reference`", "`two_phase`"):
         assert mode in _slice_between(skill, "## 生成モード判定", "## ワークフロー")
     # #2950 adds one canonical non-interactive background-session invocation.
-    assert skill.count("uv run yt-generate-image") == 12
+    assert skill.count("uv run yt-generate-image") == 7
+    assert (
+        skill.count("uv run yt-generate-image")
+        + _read_thumbnail_ab_pattern().count("uv run yt-generate-image")
+        + _read_thumbnail_single_step().count("uv run yt-generate-image")
+        + _read_thumbnail_two_phase().count("uv run yt-generate-image")
+        == 12
+    )
     assert skill.count("uv run yt-thumbnail-text") == 1
     assert skill.count("archive-approved-thumbnail.py") == 1
     assert '### Single-Step / TTP モード（`generation_mode: "single_step"`、デフォルト・推奨）' in skill
@@ -1961,10 +1984,19 @@ def test_thumbnail_skill_routes_quality_details_without_moving_hard_gates() -> N
     route = "[quality / operations 詳細](references/quality-and-operations.md)"
 
     assert skill.index("## ワークフロー") < skill.index(route) < skill.index("## フォント安定化")
-    assert skill.count("uv run yt-thumbnail-check") == 4
-    assert skill.count("uv run yt-thumbnail-auto-select") == 3
+    assert skill.count("uv run yt-thumbnail-check") == 3
+    assert (
+        skill.count("uv run yt-thumbnail-check") + _read_thumbnail_single_step().count("uv run yt-thumbnail-check") == 4
+    )
+    assert skill.count("uv run yt-thumbnail-auto-select") == 1
+    assert (
+        skill.count("uv run yt-thumbnail-auto-select")
+        + _read_thumbnail_auto_selection().count("uv run yt-thumbnail-auto-select")
+        == 4
+    )
     assert skill.count("archive-approved-thumbnail.py") == 1
     assert skill.count("uv run yt-stock-archive") == 1
+    assert _read_thumbnail_stock_archive().count("uv run yt-stock-archive") == 1
     assert "## 完了条件" in skill
     assert "**Hard Gate**" in "\n".join(skill.splitlines()[:60])
     assert "/thumbnail --compare" in skill
@@ -2004,3 +2036,53 @@ def test_thumbnail_skill_quality_check_covers_hand_anatomy() -> None:
     assert "解剖学" in quality_block
     assert "5 本指" in quality_block or "五本指" in quality_block
     assert "指の分離" in quality_block
+
+
+def test_thumbnail_skill_stays_under_250_lines_and_dispatches_to_extracted_references() -> None:
+    skill = _read_thumbnail_skill()
+    assert len(skill.splitlines()) < 250
+
+    routes = (
+        "[A/B pattern 詳細](references/ab-pattern.md)",
+        "[Single-Step / TTP 詳細](references/single-step.md)",
+        "[Two-Phase 詳細](references/two-phase.md)",
+        "[自動選択詳細](references/auto-selection.md)",
+        "[ファイル命名と stock 退避・再利用](references/stock-archive.md)",
+        "[state contract](references/state-contract.md)",
+    )
+    positions = [skill.index(route) for route in routes]
+    assert positions == sorted(positions)
+
+    moved_by_reference = {
+        _read_thumbnail_ab_pattern(): (
+            "A/B Test Pattern Prompts",
+            "--ab-pattern <name>",
+            "cmp thumbnail-a.jpg thumbnail.jpg",
+        ),
+        _read_thumbnail_single_step(): (
+            "#### TTP プリフライト・チェックリスト",
+            "plan_ttp_reference_assignments",
+            "[INFO] stock 採用:",
+        ),
+        _read_thumbnail_two_phase(): (
+            "#### Phase 1: 既存参照の選択（新規生成しない）",
+            "#### Phase 2: テキストオーバーレイ（thumbnail.jpg）",
+            "#### Phase 3: 承認済み thumbnail から textless main を再生成",
+        ),
+        _read_thumbnail_auto_selection(): (
+            "### `mode: full` のテーマ自動決定",
+            "uv run yt-thumbnail-auto-select <collection-path> --dry-run",
+            "`selection_only` に変更",
+        ),
+        _read_thumbnail_stock_archive(): (
+            "## ファイル命名ルール（上書き禁止）",
+            "--source-role thumbnail_candidate",
+            "uv run yt-stock-prune",
+        ),
+    }
+    for reference_text, details in moved_by_reference.items():
+        combined = skill + "\n" + reference_text
+        for detail in details:
+            assert detail not in skill
+            assert reference_text.count(detail) == 1
+            assert combined.count(detail) == 1
