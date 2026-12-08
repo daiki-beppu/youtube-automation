@@ -1,0 +1,1 @@
+- `.claude/skills/skill-feedback/SKILL.md` の還流モード詳細手順（Step 1〜6・Step 1a・snapshot / atomic rewrite 契約・`created-unrecorded` recovery）を `references/filing-mode.md` へ段階的開示し、本体を 250 行未満に整理した（#5315）。
