@@ -103,6 +103,18 @@ def _read_wf_new() -> str:
     )
 
 
+def _read_wf_next() -> str:
+    return "\n".join(
+        _read(path)
+        for path in (
+            ".claude/skills/wf-next/SKILL.md",
+            ".claude/skills/wf-next/references/phase-prepared.md",
+            ".claude/skills/wf-next/references/phase-mastered.md",
+            ".claude/skills/wf-next/references/phase-publishing.md",
+        )
+    )
+
+
 def _assert_appears_before(text: str, earlier: str, later: str) -> None:
     earlier_idx = text.find(earlier)
     later_idx = text.find(later)
@@ -985,7 +997,7 @@ def test_thumbnail_search_order_is_documented() -> None:
 
 def test_upload_schedule_plan_must_precede_publish_guidance() -> None:
     video_upload = _read(".claude/skills/publish/references/upload.md")
-    wf_next = _read(".claude/skills/wf-next/SKILL.md")
+    wf_next = _read(".claude/skills/wf-next/references/phase-mastered.md")
     posting_checklist = _read(".claude/skills/publish/references/posting-checklist.md")
     scheduled_publish = _read(".claude/skills/publish/references/scheduled-publish.md")
 
@@ -1030,7 +1042,7 @@ def test_upload_schedule_plan_must_precede_publish_guidance() -> None:
 def test_first_post_playlist_initialization_contract_is_documented() -> None:
     playlist = _read(".claude/skills/publish/references/playlist.md")
     video_upload = _read(".claude/skills/publish/references/upload.md")
-    wf_next = _read(".claude/skills/wf-next/SKILL.md")
+    wf_next = _read_wf_next()
     setup_channel = _read(".claude/skills/setup/references/channel-mode.md")
     checklist = _read(".claude/skills/publish/references/posting-checklist.md")
 
