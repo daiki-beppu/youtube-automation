@@ -76,8 +76,6 @@ DistroKid Web への転記・アップロードは Chrome 拡張（`/extension` 
 
 作業開始前に、冒頭「## 前提」の 1〜3（停止条件）を満たしていることを確認する。満たさない場合はステップ 1 に進まない。あわせて 4 の `profile.songwriter` を確認し、未設定ならステップ 1 に進む前に「設定するか、フォームで手入力することを了承するか」の 2 択（詳細は「## 前提」の 4）を提示して選択を得る。
 
----
-
 ### ステップ 1: plan 実行 → spec.json 確認
 
 ```bash
@@ -89,8 +87,6 @@ uv run yt-distrokid-prepare plan <collection> --max-per-disc 30
 ```
 
 出力された `<collection>/30-distrokid/spec.json` を Read で開き、全 disc・全トラックを把握する。
-
----
 
 ### ステップ 2: タイトルユニーク化（LLM の担当）
 
@@ -114,8 +110,6 @@ spec.json の `"needs_unique": true` が付いたトラックに **em-dash サ�
 
 単一 disc / 複数 disc の完全な spec 例は `references/spec-example.json` を参照。
 
----
-
 ### ステップ 3: アルバム名・slug 決定（LLM の担当）
 
 コレクションのテーマ・雰囲気から `album_title` と `slug` の案を考え、**AskUserQuestion でユーザーに確認**してから spec.json を更新する。
@@ -125,8 +119,6 @@ spec.json の `"needs_unique": true` が付いたトラックに **em-dash サ�
 - **複数 disc（35 曲超）**: `album_title` は `<Theme> Vol.{N}`（例: `Coding Focus Vol.1`）、`slug` は `disc{N}-<theme-kebab-case>-vol{N}`（例: `disc1-coding-focus-vol1`）
 
 ユーザー確認後、spec.json の各 disc の `album_title` と `slug` を編集する。
-
----
 
 ### ステップ 4: build 実行
 
@@ -147,56 +139,12 @@ uv run yt-distrokid-prepare build \
 
 `--force` は spec 記載の disc dir のみを再生成する（`cover_art_3000.jpg` は不可触）。**`spec.json` は `--force` の有無に関わらず build が毎回書き直す**（canonical パスへの atomic write）。既存 disc dir がある場合は `--force` なしでは停止する。
 
----
-
 ### ステップ 5: ジャケット新規生成（LLM の担当）
 
 **既存の textless 動画背景 / 参考ビジュアル（`10-assets/main.png`）の流用禁止。**
 DistroKid の配信ジャケットは 1:1 正方形、テキスト・ロゴなしの新規 AI 生成画像でなければならない。
 
-#### プロンプト組み立て
-
-前提チェックで検証した `load_skill_config("thumbnail")` の実効設定から以下を読み取る:
-- `image_generation.gemini.brand_background` — チャンネル統一の背景テクスチャ・色味
-- `image_generation.gemini.single_step.style_lock_clause` — スタイル固定 clause
-
-プロンプトに **必ず以下を含める**（テキスト完全排除宣言）:
-```
-square album cover, NO text, NO typography, NO logo, NO letters, NO watermark, NO signature
-```
-
-コレクションのテーマ・ムードに合わせてビジュアル要素を加える（例: coding focus → 静寂・集中・柔らかい光）。
-
-#### provider 分岐
-
-同じ実効設定の `image_generation.provider` を確認:
-
-**provider が `gemini` または `openai` の場合:**
-
-```bash
-uv run yt-generate-image \
-  --prompt "square album cover, NO text, NO typography, NO logo, NO letters, <brand_background>, <theme description>, painterly style, 1:1 aspect ratio" \
-  --output <collection>/30-distrokid/cover-src.png \
-  --aspect-ratio 1:1 \
-  --size 2K \
-  -y
-```
-
-**provider が `codex` の場合:**
-
-```bash
-bash .claude/skills/thumbnail/references/codex-image.sh \
-  "square album cover art for an instrumental <theme> album, strictly square 1:1 composition, <brand_background>, <style_lock_clause のエッセンス>, NO text, NO letters, NO watermark, NO logo, NO signature, clean painterly illustration" \
-  <collection>/30-distrokid/cover-src.png
-```
-
-codex は aspect 引数を持たないため **prompt で正方形を明示する**こと。非正方形になった場合は次ステップで `--crop` を使う。
-
-#### 生成画像の確認と承認
-
-生成した画像をユーザーに提示（Read ツールで画像ファイルを開く）し、**承認を得てから** `cover` コマンドへ進む。
-
----
+プロンプト組み立て・provider 分岐（`gemini` / `openai` と `codex`）・生成画像の確認観点は `references/jacket-generation.md` を参照して `<collection>/30-distrokid/cover-src.png` を生成し、Read ツールでユーザーへ提示して**承認を得てから**ステップ 6 へ進む。
 
 ### ステップ 6: cover 最終化
 
@@ -221,8 +169,6 @@ uv run yt-distrokid-prepare cover \
   <collection>
 ```
 
----
-
 ### ステップ 7: リリース日確認
 
 DistroKid の推奨は **申請から 4 営業日以上先**。
@@ -239,8 +185,6 @@ uv run yt-distrokid-prepare build \
 
 **ステップ 4 の時点でリリース日が決まっていれば最初から `--release-date` を付けておくと二度手間を避けられる**（ステップ 4 の注記を参照）。
 
----
-
 ### ステップ 8: verify 最終チェック
 
 ```bash
@@ -256,31 +200,15 @@ release_date（`workflow-state.json` の `planning.publish_target_at`）未設�
 
 verify のサマリーをユーザーに提示して完了を確認する。
 
----
-
 ### ステップ 9: distrokid-helper サーバー起動
 
 verify が green になったら `.claude/skills/extension/references/serve.md` を読み、`--distrokid` の起動・既存 server 再利用・疎通確認契約を実行する。server lifecycle のコマンドや判定は本 skill に複製しない。返された実 URL / port / detected origin を後続 handoff で使う。
 
 ユーザーには distrokid-helper popup の **ローカル配信元** selector を開くと動的検出される配信元から対象を選ぶよう案内する。候補履歴は保存しない。コレクション一覧と選択 disc の release.json が自動取得される。Chrome 拡張 **distrokid-helper** を使った DistroKid Web フォームへの転記・アップロード操作そのものは本スキルの範囲外。
 
----
-
 ## 障害時ガイダンス
 
-| 状況 | 兆候 | 対処 |
-|---|---|---|
-| ffprobe 不在 | `command not found: ffprobe` または `FileNotFoundError: ffprobe` | `nix develop` で devShell に入るか `brew install ffmpeg` を実行してから再試行 |
-| codex 生成が非正方形 | `cover-src.png` が正方形でない | `cover --crop` を付けて中央クロップ処理を行う |
-| disc が 35 曲超になる | build 時に ValidationError | `plan --discs N` で disc 数を増やして spec を作り直す。`--max-per-disc` を小さくする方法でも可 |
-| 既存 30-distrokid がある | build 時に「disc dir already exists」エラー | `build --force` で spec 記載の disc だけ再生成される。`cover_art_3000.jpg` は `--force` でも上書きされない（cover は `cover --force` で別途上書き）。`spec.json` は build が毎回上書きする（`--force` 有無問わず） |
-| `distrokid.enabled` が false | ConfigError または plan 実行時エラー | `config/channel/distrokid.json` の `distrokid.enabled` を `true` に設定してからリトライ |
-| タイトル重複エラー | build 時に「duplicate title across discs」エラー | spec.json を開き `needs_unique: true` のトラックに em-dash サフィックスを付与して再度 build |
-| `/distrokid/collections` が 404 | single file mode で起動している、または collections root が違う | `extension/references/serve.md` の `--distrokid` 契約で起動し直す |
-| `distrokid dir mode enabled` が出ない | `config/channel/distrokid.json` が読めない、または `enabled=false` | `CHANNEL_DIR` がチャンネルルートを指していることと `distrokid.enabled` を確認してからサーバーを再起動 |
-| `distrokid releases` が disabled または POST が 404 | capture root が未指定、またはチャンネルルート以外を指している | `extension/references/serve.md` の `--distrokid` 契約で再起動 |
-
----
+ffprobe 不在・非正方形カバー・35 曲超・既存 `30-distrokid`・`distrokid.enabled` 未設定・タイトル重複・`yt-collection-serve` 404 などの兆候と対処は `references/troubleshooting.md` を参照。
 
 ## Handoff to Chrome Extension
 

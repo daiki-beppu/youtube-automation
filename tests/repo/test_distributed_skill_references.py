@@ -25,6 +25,9 @@ _RELEASE_SKILL = _SKILL_INVENTORY.skill_directory("automation-release") / "SKILL
 _RELEASE_CONTRACTS = _SKILL_INVENTORY.resolve_reference("automation-release", "references/release-contracts.md")
 _CHANGELOG_PROMOTION = _SKILL_INVENTORY.resolve_reference("automation-release", "references/changelog-promotion.md")
 _PREPARE_CHECKLIST = _SKILL_INVENTORY.resolve_reference("automation-release", "references/prepare-checklist.md")
+_DISTROKID_SKILL = _SKILL_INVENTORY.skill_directory("distrokid-helper") / "SKILL.md"
+_DISTROKID_JACKET_GENERATION = _SKILL_INVENTORY.resolve_reference("distrokid-helper", "references/jacket-generation.md")
+_DISTROKID_TROUBLESHOOTING = _SKILL_INVENTORY.resolve_reference("distrokid-helper", "references/troubleshooting.md")
 
 # 配布ファイル内で走査する拡張子（prose / スクリプト双方に参照が現れうる）
 _SCANNED_SUFFIXES = (".md", ".py", ".sh")
@@ -194,3 +197,35 @@ def test_workflow_cheatsheet_and_features_are_distributed() -> None:
             f"{required} が wheel force-include から外れている。"
             "配布 skill からの参照が下流で解決できなくなるため、外すなら参照側も同時に見直すこと"
         )
+
+
+def test_distrokid_helper_progressive_disclosure_dispatches_details_without_duplication() -> None:
+    skill = _DISTROKID_SKILL.read_text(encoding="utf-8")
+    jacket_generation = _DISTROKID_JACKET_GENERATION.read_text(encoding="utf-8")
+    troubleshooting = _DISTROKID_TROUBLESHOOTING.read_text(encoding="utf-8")
+
+    assert len(skill.splitlines()) < 250
+    assert "references/jacket-generation.md" in skill
+    assert "references/troubleshooting.md" in skill
+
+    for detail in (
+        "image_generation.gemini.brand_background",
+        "image_generation.gemini.single_step.style_lock_clause",
+        "uv run yt-generate-image",
+        "bash .claude/skills/thumbnail/references/codex-image.sh",
+    ):
+        assert detail not in skill
+        assert detail in jacket_generation
+
+    for detail in (
+        "command not found: ffprobe",
+        "duplicate title across discs",
+        "distrokid dir mode enabled",
+        "distrokid releases",
+    ):
+        assert detail not in skill
+        assert detail in troubleshooting
+
+    for ref_text in (jacket_generation, troubleshooting):
+        assert "- `書き込む`:" not in ref_text
+        assert "- `読み込む`:" not in ref_text

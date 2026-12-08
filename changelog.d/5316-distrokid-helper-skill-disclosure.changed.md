@@ -1,0 +1,1 @@
+- `.claude/skills/distrokid-helper/SKILL.md` のジャケット新規生成詳細手順と障害時ガイダンス表を `references/jacket-generation.md`・`references/troubleshooting.md` へ段階的開示し、本体を 250 行未満に整理した（#5316）。
